@@ -179,6 +179,11 @@ Wazuh tip: add `<localfile><log_format>json</log_format><location>/path/to/logs/
 | Port 5020 / 8080 already in use | change the left side of `ports:` in `docker-compose.yml` |
 | `pymodbus` TypeError about `slave`/`device_id` | already handled. Any pymodbus 3.6 or later works |
 
+## Contributors
+
+- **Tamer** ([@bluemoth673](https://github.com/bluemoth673))
+- **Seif Emad** ([@seifemad2134](https://github.com/seifemad2134))
+
 ## Safety
 
 The attacker script is for this isolated lab only. Never point it at real equipment or networks you do not own. By default the FC08 scenario sends sub-function 0x0000 (echo). `--diag-sub 0x0004` (force listen-only) would make a real PLC stop answering until it is power-cycled.
