@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+logs/*
+!logs/.gitkeep
+captures/*
+!captures/.gitkeep
+*.pcap

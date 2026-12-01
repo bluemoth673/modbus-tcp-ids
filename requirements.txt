@@ -1,0 +1,3 @@
+scapy>=2.5
+pymodbus>=3.6      # only the HMI client uses it (hmi_client.py handles the slave=/device_id= rename)
+requests>=2.28     # only openplc/deploy_program.py uses it

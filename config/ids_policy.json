@@ -1,0 +1,20 @@
+{
+  "_comment": "Allow-list policy for the Modbus IDS. Anything not explicitly allowed raises an alert.",
+  "modbus_port": 502,
+  "allowed_unit_ids": [0, 1, 255],
+
+  "allowed_clients": {
+    "172.28.0.20": {"name": "HMI-1 (docker)",    "allowed_fcs": [3, 6], "write_registers": [[1, 1]], "write_coils": []},
+    "127.0.0.20":  {"name": "HMI-1 (local lab)", "allowed_fcs": [3, 6], "write_registers": [[1, 1]], "write_coils": []},
+    "127.0.0.30":  {"name": "GUI monitor (local lab, read-only)", "allowed_fcs": [1, 3], "write_registers": [], "write_coils": []},
+    "172.28.0.30": {"name": "Engineering WS",    "allowed_fcs": [1, 3, 5, 6, 15, 16], "write_registers": [[0, 99]], "write_coils": [[0, 99]]}
+  },
+
+  "critical_registers": [[10, 19]],
+  "critical_coils": [[2, 2]],
+
+  "flood": {"window_seconds": 1.0, "max_requests": 25, "alert_cooldown_seconds": 5.0},
+
+  "alert_dedup_seconds": 10,
+  "alert_on_plc_exceptions": true
+}

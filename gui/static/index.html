@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modbus IDS · Control Room</title>
+<style>
+:root{
+  --bg:#070b12; --bg2:#0b111b; --panel:#0f1622; --panel2:#131c2b; --line:#1d2939; --line2:#26354a;
+  --text:#dbe5f2; --muted:#7f8da3; --dim:#4f5d73;
+  --cyan:#38d3ff; --green:#34e09b; --amber:#ffb547; --orange:#ff7a45; --red:#ff3b5c; --blue:#6aa8ff; --violet:#a98bff;
+  --low:var(--blue); --medium:var(--amber); --high:var(--orange); --critical:var(--red);
+  --mono:"JetBrains Mono","Fira Code","Cascadia Code",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
+body{background:
+  radial-gradient(1200px 600px at 85% -10%,rgba(56,211,255,.07),transparent 60%),
+  radial-gradient(900px 500px at -10% 110%,rgba(169,139,255,.06),transparent 60%),
+  linear-gradient(var(--bg),var(--bg));min-height:100vh}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.35;
+  background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);
+  background-size:32px 32px;mask-image:radial-gradient(ellipse at center,#000 30%,transparent 80%)}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:disabled{cursor:not-allowed;opacity:.45}
+.mono{font-family:var(--mono)}
+
+/* ---------- header ---------- */
+header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:18px;padding:14px 24px;
+  background:rgba(7,11,18,.82);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+header.alarm{animation:alarm 1.2s ease-out}
+@keyframes alarm{0%{box-shadow:inset 0 -3px 0 var(--red),0 0 40px rgba(255,59,92,.35)}100%{box-shadow:inset 0 -3px 0 transparent}}
+.brand{display:flex;align-items:center;gap:12px;min-width:250px}
+.logo{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;
+  background:linear-gradient(135deg,rgba(56,211,255,.25),rgba(169,139,255,.25));border:1px solid rgba(56,211,255,.35)}
+.brand h1{margin:0;font-size:15px;letter-spacing:.14em;font-weight:700}
+.brand small{display:block;color:var(--muted);font-size:11.5px;letter-spacing:.04em}
+.procs{display:flex;gap:8px;flex-wrap:wrap}
+.proc{display:flex;align-items:center;gap:9px;padding:6px 8px 6px 12px;border:1px solid var(--line2);border-radius:999px;background:var(--panel)}
+.proc b{font-size:12px;letter-spacing:.08em}
+.proc .sub{font-size:11px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.dot.on{background:var(--green);box-shadow:0 0 0 3px rgba(52,224,155,.15),0 0 12px var(--green)}
+.dot.wait{background:var(--amber);box-shadow:0 0 10px var(--amber);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.35}}
+.tog{font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line2)}
+.tog:hover{border-color:var(--cyan);color:var(--cyan)}
+.spacer{flex:1}
+.threat{display:flex;align-items:center;gap:10px;padding:7px 14px;border-radius:10px;border:1px solid var(--line2);font-weight:700;font-size:12px;letter-spacing:.12em}
+.threat i{width:10px;height:10px;border-radius:50%}
+.threat.secure{color:var(--green)} .threat.secure i{background:var(--green);box-shadow:0 0 12px var(--green)}
+.threat.elevated{color:var(--amber);border-color:rgba(255,181,71,.4)} .threat.elevated i{background:var(--amber);box-shadow:0 0 12px var(--amber)}
+.threat.attack{color:#fff;background:linear-gradient(90deg,rgba(255,59,92,.35),rgba(255,59,92,.12));border-color:var(--red)}
+.threat.attack i{background:var(--red);box-shadow:0 0 14px var(--red);animation:blink .7s infinite}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:10px;font-weight:600;font-size:13px;
+  background:var(--panel2);border:1px solid var(--line2);transition:.15s}
+.btn:hover:not(:disabled){border-color:var(--cyan);box-shadow:0 0 0 3px rgba(56,211,255,.1)}
+.btn.primary{background:linear-gradient(135deg,#1fb8ff,#7b61ff);border-color:transparent;color:#fff;box-shadow:0 8px 24px -8px rgba(80,140,255,.6)}
+.btn.primary:hover:not(:disabled){filter:brightness(1.1)}
+.btn.danger{border-color:rgba(255,59,92,.45);color:#ffc2cc}
+.btn.danger:hover:not(:disabled){background:rgba(255,59,92,.12);border-color:var(--red)}
+.btn.sm{padding:6px 11px;font-size:12px;border-radius:8px}
+.clock{font-family:var(--mono);color:var(--muted);font-size:12px;min-width:70px;text-align:right}
+
+.banner{margin:16px 24px 0;padding:12px 16px;border-radius:12px;border:1px solid rgba(255,181,71,.4);background:rgba(255,181,71,.08);color:#ffd9a0;display:none;font-size:13px}
+.banner code{font-family:var(--mono);background:rgba(0,0,0,.35);padding:2px 6px;border-radius:5px;color:#fff}
+
+/* ---------- layout ---------- */
+main{display:grid;gap:18px;padding:18px 24px 28px;grid-template-columns:360px minmax(0,1fr) 380px;grid-auto-rows:min-content}
+.panel{position:relative;background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;min-width:0}
+.panel h2{margin:0 0 12px;font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px}
+.panel h2 .tag{margin-left:auto;font-size:10.5px;letter-spacing:.06em;color:var(--dim);text-transform:none;font-weight:500}
+.span2{grid-column:span 2}
+.tank-panel{grid-row:span 2}
+@media (max-width:1400px){main{grid-template-columns:340px minmax(0,1fr)}.threat-panel{grid-column:span 2}.tank-panel{grid-row:auto}}
+@media (max-width:900px){main{grid-template-columns:1fr}.span2,.threat-panel{grid-column:auto}.brand{min-width:0}}
+
+/* ---------- tank ---------- */
+.tank-wrap{display:flex;justify-content:center}
+#tank{width:100%;max-width:310px;height:auto}
+.state{display:flex;align-items:center;justify-content:space-between;margin:6px 0 12px}
+.state-badge{font-weight:800;letter-spacing:.18em;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid}
+.st-NORMAL{color:var(--green);border-color:rgba(52,224,155,.4);background:rgba(52,224,155,.08)}
+.st-TRIPPED{color:var(--amber);border-color:rgba(255,181,71,.4);background:rgba(255,181,71,.08)}
+.st-E-STOP{color:var(--violet);border-color:rgba(169,139,255,.45);background:rgba(169,139,255,.1)}
+.st-OVERFLOW{color:#fff;border-color:var(--red);background:rgba(255,59,92,.3);animation:blink .8s infinite}
+.st-OFFLINE{color:var(--muted);border-color:var(--line2)}
+.big{font-family:var(--mono);font-size:30px;font-weight:700;letter-spacing:-.02em}
+.big small{font-size:13px;color:var(--muted);font-weight:500;margin-left:4px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.kpi{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.kpi span{display:block;font-size:10.5px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.kpi b{font-family:var(--mono);font-size:16px}
+#chart{width:100%;height:110px;display:block;margin-top:14px;border-radius:10px;background:var(--bg2);border:1px solid var(--line)}
+.water{transition:y .9s cubic-bezier(.3,.7,.3,1),height .9s cubic-bezier(.3,.7,.3,1)}
+.impeller{transform-origin:46px 40px}
+.spin{animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.flow{stroke-dasharray:6 6;animation:flow .6s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-12}}
+
+/* ---------- registers ---------- */
+table{width:100%;border-collapse:collapse}
+.regs td{padding:7px 8px;border-bottom:1px solid var(--line);font-size:13px}
+.regs tr:last-child td{border-bottom:0}
+.regs .addr{font-family:var(--mono);color:var(--cyan);width:52px}
+.regs .val{font-family:var(--mono);text-align:right;font-weight:600;width:80px;border-radius:6px}
+.regs .flash{animation:flash 1.2s ease-out}
+@keyframes flash{0%{background:rgba(56,211,255,.35)}100%{background:transparent}}
+.chip{display:inline-block;font-size:10.5px;font-weight:600;letter-spacing:.04em;padding:2px 7px;border-radius:6px;border:1px solid var(--line2);color:var(--muted);white-space:nowrap}
+.chip.crit{color:var(--red);border-color:rgba(255,59,92,.4)}
+.chip.hmi{color:var(--cyan);border-color:rgba(56,211,255,.4)}
+.chip.tamper{color:#fff;background:var(--red);border-color:var(--red);animation:blink 1s infinite}
+.regs-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:1100px){.regs-grid{grid-template-columns:1fr}}
+.subh{font-size:10.5px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;margin:0 0 4px 8px}
+
+/* ---------- threat ---------- */
+.sevs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sev{border-radius:12px;padding:10px 12px;border:1px solid var(--line);background:var(--panel2);position:relative;overflow:hidden}
+.sev::after{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}
+.sev span{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.sev b{display:block;font-family:var(--mono);font-size:26px;color:var(--c);line-height:1.2}
+.sev.bump{animation:bump .5s}
+@keyframes bump{40%{transform:scale(1.06)}}
+.rules{margin-top:14px;display:flex;flex-direction:column;gap:7px}
+.rule{display:grid;grid-template-columns:170px 1fr 34px;gap:10px;align-items:center;font-size:12px}
+.rule .nm{font-family:var(--mono);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:7px;border-radius:9px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:9px;transition:width .5s}
+.rule .n{font-family:var(--mono);text-align:right;color:var(--muted)}
+.empty{color:var(--dim);font-size:12.5px;padding:10px 0;text-align:center}
+.clients{margin-top:14px;display:flex;flex-direction:column;gap:6px}
+.client{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:7px 10px;border-radius:9px;background:var(--panel2);border:1px solid var(--line)}
+.client .ip{font-family:var(--mono)}
+.client.bad{border-color:rgba(255,59,92,.4);background:rgba(255,59,92,.07)}
+
+/* ---------- attacks ---------- */
+.attacks{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.atk{text-align:left;padding:12px 13px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);transition:.15s;position:relative;overflow:hidden}
+.atk:hover:not(:disabled){border-color:rgba(255,59,92,.55);transform:translateY(-1px);box-shadow:0 10px 26px -14px rgba(255,59,92,.6)}
+.atk .t{font-weight:650;font-size:13px;margin-bottom:6px;display:flex;justify-content:space-between;gap:6px}
+.atk .d{font-size:11.5px;color:var(--muted);line-height:1.4}
+.atk .meta{display:flex;gap:5px;margin-bottom:7px;flex-wrap:wrap}
+.atk .fc{color:var(--orange);border-color:rgba(255,122,69,.4);font-family:var(--mono)}
+.atk .mitre{color:var(--violet);border-color:rgba(169,139,255,.35)}
+.atk.running{border-color:var(--red);background:linear-gradient(135deg,rgba(255,59,92,.18),var(--panel2))}
+.atk.running::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:40%;background:var(--red);animation:scan 1s linear infinite}
+@keyframes scan{from{left:-40%}to{left:100%}}
+
+/* ---------- operator ---------- */
+.ops{display:flex;flex-direction:column;gap:14px}
+.ops .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ops label{font-size:11.5px;color:var(--muted);letter-spacing:.06em}
+input[type=range]{width:100%;accent-color:var(--cyan)}
+input[type=text]{flex:1;min-width:0;background:var(--bg2);border:1px solid var(--line2);border-radius:8px;padding:7px 10px;color:var(--text);font:12px var(--mono)}
+input[type=text]:focus{outline:none;border-color:var(--cyan)}
+.hint{font-size:11.5px;color:var(--dim);line-height:1.45}
+.sep{height:1px;background:var(--line)}
+
+/* ---------- alerts ---------- */
+.toolbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.fchip{font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--line2);color:var(--muted)}
+.fchip.on{color:var(--bg);background:var(--c);border-color:var(--c)}
+.alerts-wrap{max-height:470px;overflow:auto;border-radius:10px;border:1px solid var(--line)}
+.alerts{font-size:12.5px}
+.alerts thead th{position:sticky;top:0;background:var(--panel2);text-align:left;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:8px 10px;font-weight:600;z-index:1}
+.alerts tbody tr.a{cursor:pointer;border-top:1px solid var(--line)}
+.alerts tbody tr.a:hover{background:rgba(56,211,255,.05)}
+.alerts tbody tr.a.new{animation:newrow 1.6s ease-out}
+@keyframes newrow{0%{background:rgba(255,59,92,.22)}100%{background:transparent}}
+.alerts td{padding:7px 10px;vertical-align:top}
+.alerts .tm{font-family:var(--mono);color:var(--muted);white-space:nowrap}
+.alerts .rl{font-family:var(--mono);font-size:11.5px;white-space:nowrap}
+.alerts .src{font-family:var(--mono);white-space:nowrap}
+.alerts .dt{color:#b8c4d6}
+.badge{display:inline-block;min-width:68px;text-align:center;font-size:10px;font-weight:800;letter-spacing:.1em;padding:3px 7px;border-radius:6px;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.badge.critical{color:#fff;background:var(--red)}
+tr.x td{background:var(--bg2);padding:12px 14px}
+.mbap{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 10px}
+.mbap .f{display:flex;flex-direction:column;align-items:center;border-radius:7px;padding:4px 7px;border:1px solid}
+.mbap .f b{font-family:var(--mono);font-size:12px}
+.mbap .f span{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;opacity:.8}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:3px 12px;font-size:12px}
+.kv span{color:var(--muted)}
+.kv b{font-family:var(--mono);font-weight:500;word-break:break-all}
+
+/* ---------- console ---------- */
+.tabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}
+.tab{font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:7px;color:var(--muted)}
+.tab.on{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+.console{height:340px;overflow:auto;background:#05080d;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:11.5px/1.6 var(--mono)}
+.console div{white-space:pre-wrap;word-break:break-all}
+.console .tg{display:inline-block;width:38px;font-weight:700}
+.T-PLC{color:var(--green)} .T-HMI{color:var(--cyan)} .T-IDS{color:var(--amber)} .T-ATK{color:var(--red)} .T-SYS{color:var(--dim)} .T-OPS{color:var(--violet)}
+.console .crit{color:#ff8fa3}
+
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--line2);border-radius:9px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+.toast{position:fixed;right:22px;bottom:22px;display:flex;flex-direction:column;gap:8px;z-index:50}
+.toast div{padding:10px 14px;border-radius:10px;background:var(--panel2);border:1px solid var(--line2);font-size:12.5px;box-shadow:0 12px 30px -10px #000;animation:tin .25s}
+.toast div.crit{border-color:var(--red);background:linear-gradient(90deg,rgba(255,59,92,.25),var(--panel2))}
+@keyframes tin{from{transform:translateY(10px);opacity:0}}
+</style>
+</head>
+<body>
+<header id="hdr">
+  <div class="brand">
+    <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#38d3ff" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div>
+    <div><h1>MODBUS·IDS</h1><small>Cyber-physical control room · water tank lab</small></div>
+  </div>
+  <div class="procs">
+    <div class="proc"><i class="dot" id="d-plc"></i><div><b>PLC</b> <span class="sub">:5020</span></div><button class="tog" data-p="plc">Start</button></div>
+    <div class="proc"><i class="dot" id="d-hmi"></i><div><b>HMI</b> <span class="sub">.20</span></div><button class="tog" data-p="hmi">Start</button></div>
+    <div class="proc"><i class="dot" id="d-ids"></i><div><b>IDS</b> <span class="sub" id="ids-sub">lo</span></div><button class="tog" data-p="ids">Start</button></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="threat secure" id="threat"><i></i><span id="threat-t">SECURE</span></div>
+  <button class="btn primary" id="demo"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>Run full demo</button>
+  <div class="clock" id="clock">--:--:--</div>
+</header>
+<div class="banner" id="banner"></div>
+
+<main>
+  <!-- tank -->
+  <section class="panel tank-panel">
+    <h2>Water tank <span class="tag">read via 127.0.0.30</span></h2>
+    <div class="state"><div class="big" id="lvl">----<small>/ 1200</small></div><div class="state-badge st-OFFLINE" id="state">OFFLINE</div></div>
+    <div class="tank-wrap">
+      <svg id="tank" viewBox="0 0 300 330">
+        <defs>
+          <linearGradient id="wg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#38d3ff" stop-opacity=".95"/><stop offset="1" stop-color="#1257ff" stop-opacity=".85"/></linearGradient>
+          <linearGradient id="wgr" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff5c7a"/><stop offset="1" stop-color="#a0122e"/></linearGradient>
+          <linearGradient id="glass" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset=".2" stop-color="#fff" stop-opacity=".02"/><stop offset="1" stop-color="#fff" stop-opacity=".05"/></linearGradient>
+          <clipPath id="tc"><rect x="80" y="30" width="140" height="260" rx="14"/></clipPath>
+          <pattern id="wave" width="80" height="12" patternUnits="userSpaceOnUse"><animate attributeName="x" from="0" to="80" dur="2.5s" repeatCount="indefinite"/><path d="M0 6 Q20 0 40 6 T80 6 V12 H0Z" fill="rgba(255,255,255,.18)"/></pattern>
+        </defs>
+        <!-- inlet pipe + pump -->
+        <path d="M10 40 H30" stroke="#26354a" stroke-width="10"/>
+        <path d="M62 40 H120 V46" stroke="#26354a" stroke-width="10" fill="none"/>
+        <path id="inflow" d="M62 40 H120 V46" stroke="#38d3ff" stroke-width="3" fill="none" class="flow" opacity="0"/>
+        <circle cx="46" cy="40" r="17" fill="#131c2b" stroke="#26354a" stroke-width="3"/>
+        <g class="impeller" id="imp"><path d="M46 28 L49 40 L46 52 L43 40Z M34 40 L46 37 L58 40 L46 43Z" fill="#7f8da3"/></g>
+        <text x="46" y="74" text-anchor="middle" fill="#7f8da3" font-size="10" font-family="monospace">PUMP</text>
+        <text x="46" y="87" text-anchor="middle" fill="#dbe5f2" font-size="12" font-weight="700" font-family="monospace" id="t-pump">0%</text>
+        <!-- tank -->
+        <rect x="80" y="30" width="140" height="260" rx="14" fill="#0b111b"/>
+        <g clip-path="url(#tc)">
+          <rect class="water" id="water" x="80" y="290" width="140" height="0" fill="url(#wg)"/>
+          <rect class="water" id="wavetop" x="80" y="284" width="140" height="12" fill="url(#wave)"/>
+        </g>
+        <rect x="80" y="30" width="140" height="260" rx="14" fill="url(#glass)" stroke="#2c3d55" stroke-width="2.5"/>
+        <g id="ticks" font-size="9" font-family="monospace"></g>
+        <g id="m-of"><line x1="80" x2="226" stroke="#ff3b5c" stroke-width="1.5" stroke-dasharray="2 3"/><text x="230" fill="#ff3b5c" font-size="10" font-family="monospace">OVERFLOW</text></g>
+        <g id="m-trip"><line x1="80" x2="226" stroke="#ffb547" stroke-width="1.5" stroke-dasharray="6 4"/><text x="230" fill="#ffb547" font-size="10" font-family="monospace">TRIP</text></g>
+        <g id="m-sp"><line x1="80" x2="226" stroke="#34e09b" stroke-width="1.5"/><text x="230" fill="#34e09b" font-size="10" font-family="monospace">SETPT</text></g>
+        <!-- drain -->
+        <path d="M200 290 V306 H290" stroke="#26354a" stroke-width="10" fill="none"/>
+        <path id="outflow" d="M200 292 V306 H290" stroke="#38d3ff" stroke-width="3" fill="none" class="flow" opacity="0"/>
+        <g transform="translate(250 306)"><path d="M-10 -9 L10 9 V-9 L-10 9Z" fill="#131c2b" stroke="#7f8da3" stroke-width="2"/></g>
+        <text x="250" y="326" text-anchor="middle" fill="#7f8da3" font-size="10" font-family="monospace" id="t-valve">VALVE 0%</text>
+        <!-- estop -->
+        <g id="estop" opacity=".25"><circle cx="40" cy="270" r="18" fill="#ff3b5c" stroke="#fff" stroke-opacity=".3" stroke-width="3"/><text x="40" y="274" text-anchor="middle" fill="#fff" font-size="9" font-weight="800" font-family="sans-serif">E-STOP</text></g>
+        <g id="lock"><text x="40" y="210" text-anchor="middle" fill="#7f8da3" font-size="9" font-family="monospace">INTERLOCK</text><text x="40" y="225" text-anchor="middle" font-size="12" font-weight="800" font-family="monospace" id="t-lock" fill="#34e09b">ON</text></g>
+      </svg>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><span>Setpoint</span><b id="k-sp">-</b></div>
+      <div class="kpi"><span>Trip limit</span><b id="k-trip">-</b></div>
+      <div class="kpi"><span>Max pump</span><b id="k-max">-</b></div>
+    </div>
+    <canvas id="chart"></canvas>
+  </section>
+
+  <!-- registers -->
+  <section class="panel">
+    <h2>PLC memory map <span class="tag">live · changed values flash</span></h2>
+    <div class="regs-grid">
+      <div><div class="subh">Holding registers</div><table class="regs"><tbody id="regs"></tbody></table></div>
+      <div><div class="subh">Coils</div><table class="regs"><tbody id="coils"></tbody></table>
+        <div class="subh" style="margin-top:14px">Allowed masters (policy)</div><div class="clients" id="policy"></div></div>
+    </div>
+  </section>
+
+  <!-- threat -->
+  <section class="panel threat-panel">
+    <h2>Detections <span class="tag" id="tot">0 alerts</span></h2>
+    <div class="sevs">
+      <div class="sev" id="s-critical" style="--c:var(--critical)"><span>Critical</span><b>0</b></div>
+      <div class="sev" id="s-high" style="--c:var(--high)"><span>High</span><b>0</b></div>
+      <div class="sev" id="s-medium" style="--c:var(--medium)"><span>Medium</span><b>0</b></div>
+      <div class="sev" id="s-low" style="--c:var(--low)"><span>Low</span><b>0</b></div>
+    </div>
+    <div class="rules" id="rules"><div class="empty">No alerts yet. Start the IDS, then launch an attack.</div></div>
+  </section>
+
+  <!-- attacks -->
+  <section class="panel span2">
+    <h2>Attack simulator <span class="tag">source 127.0.0.66 · not on the allow-list</span>
+      <button class="btn sm danger" id="atk-all" style="margin-left:12px">Launch all 14</button></h2>
+    <div class="attacks" id="attacks"></div>
+  </section>
+
+  <!-- operator -->
+  <section class="panel">
+    <h2>Operator & tools</h2>
+    <div class="ops">
+      <div>
+        <div class="row" style="justify-content:space-between"><label>LEVEL SETPOINT (HR1)</label><b class="mono" id="sp-v">500</b></div>
+        <input type="range" id="sp" min="0" max="1000" step="10" value="500">
+        <div class="row" style="margin-top:8px">
+          <button class="btn sm" id="w-hmi">Write as HMI · allowed</button>
+          <button class="btn sm danger" id="w-atk">Write as attacker</button>
+        </div>
+        <div class="hint" style="margin-top:6px">The same FC06 write is silent from the HMI (.20) but raises alerts from .66, so the policy is per source.</div>
+      </div>
+      <div class="sep"></div>
+      <div>
+        <label>INSIDER / COMPROMISED HMI</label>
+        <div class="row" style="margin-top:8px">
+          <button class="btn sm danger" id="ins-12">HMI writes HR12 = 0</button>
+          <button class="btn sm danger" id="ins-5">HMI writes HR5 = 1</button>
+        </div>
+        <div class="hint" style="margin-top:6px">Allowed source and allowed FC, but the wrong address: PROTECTED_WRITE / WRITE_OUTSIDE_ALLOWED.</div>
+      </div>
+      <div class="sep"></div>
+      <div>
+        <label>OFFLINE ANALYSIS (NO ROOT)</label>
+        <div class="row" style="margin-top:8px"><input type="text" id="pcap" value="logs/demo.pcap"><button class="btn sm" id="replay">Replay pcap</button></div>
+      </div>
+      <div class="sep"></div>
+      <div class="row">
+        <button class="btn sm" id="reset">Reset PLC</button>
+        <button class="btn sm" id="clear">Clear alerts</button>
+        <button class="btn sm" id="stop-atk">Stop attack</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- alerts -->
+  <section class="panel span2">
+    <h2>Alert stream <span class="tag">logs/gui_alerts.jsonl · click a row to decode</span></h2>
+    <div class="toolbar" id="filters">
+      <button class="fchip on" data-s="critical" style="--c:var(--critical)">Critical</button>
+      <button class="fchip on" data-s="high" style="--c:var(--high)">High</button>
+      <button class="fchip on" data-s="medium" style="--c:var(--medium)">Medium</button>
+      <button class="fchip on" data-s="low" style="--c:var(--low)">Low</button>
+      <input type="text" id="q" placeholder="filter: rule, ip, FC, text ..." style="max-width:260px;margin-left:8px">
+    </div>
+    <div class="alerts-wrap">
+      <table class="alerts">
+        <thead><tr><th>Time</th><th>Severity</th><th>Rule</th><th>Source → PLC</th><th>FC</th><th>Detail</th></tr></thead>
+        <tbody id="alerts"></tbody>
+      </table>
+      <div class="empty" id="no-alerts" style="padding:30px">Waiting for alerts ...</div>
+    </div>
+  </section>
+
+  <!-- console -->
+  <section class="panel" style="grid-column:1/-1">
+    <h2>Process console</h2>
+    <div class="tabs" id="tabs">
+      <button class="tab on" data-t="">All</button><button class="tab" data-t="IDS">IDS</button><button class="tab" data-t="ATK">Attacker</button>
+      <button class="tab" data-t="PLC">PLC</button><button class="tab" data-t="HMI">HMI</button><button class="tab" data-t="OPS">Ops</button>
+    </div>
+    <div class="console" id="console"></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const SEVS = ["critical","high","medium","low"];
+const SEVC = {critical:"var(--critical)",high:"var(--high)",medium:"var(--medium)",low:"var(--low)"};
+const post = (p, body) => fetch("/api/" + p, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body||{})}).then(r => r.json()).catch(() => ({ok:false}));
+
+let alerts = [], consoleSeq = 0, consoleLines = [], conTab = "", state = {}, prevHR = null, prevCoils = null;
+const sevOn = new Set(SEVS); let query = "", openRow = null, firstLoad = true;
+
+const HR = [[0,"tank_level","PLC"],[1,"level_setpoint","HMI"],[2,"pump_speed","PLC"],[3,"drain_valve","PLC"],
+            [10,"high_level_trip","CRIT",900],[11,"max_pump_speed","CRIT",80],[12,"interlock_enable","CRIT",1]];
+const COILS = [[0,"pump_run","PLC"],[1,"drain_valve_open","PLC"],[2,"emergency_stop","CRIT"]];
+
+/* ---------- static build ---------- */
+function buildTables(){
+  $("#regs").innerHTML = HR.map(([a,n,w]) => `<tr><td class="addr">HR${a}</td><td>${n}</td><td id="hc${a}">${chip(w)}</td><td class="val" id="hr${a}">-</td></tr>`).join("");
+  $("#coils").innerHTML = COILS.map(([a,n,w]) => `<tr><td class="addr">C${a}</td><td>${n}</td><td>${chip(w)}</td><td class="val" id="c${a}">-</td></tr>`).join("");
+}
+const chip = w => w==="CRIT" ? '<span class="chip crit">critical</span>' : w==="HMI" ? '<span class="chip hmi">HMI writes</span>' : '<span class="chip">PLC only</span>';
+const Y = v => 290 - Math.max(0, Math.min(1200, v)) / 1200 * 260;
+function buildTicks(){
+  let h = "";
+  for (const v of [200, 400, 600, 800]) h += `<line x1="80" x2="90" y1="${Y(v)}" y2="${Y(v)}" stroke="#fff" stroke-opacity=".35"/><text x="94" y="${Y(v)+3}" fill="#fff" fill-opacity=".45">${v}</text>`;
+  $("#ticks").innerHTML = h;
+  setMarker("#m-of", 1000);
+}
+function setMarker(id, v){ const g = $(id), y = Y(v); g.querySelector("line").setAttribute("y1", y); g.querySelector("line").setAttribute("y2", y); g.querySelector("text").setAttribute("y", y + 3.5); }
+
+async function loadMeta(){
+  const m = await fetch("/api/meta").then(r => r.json());
+  $("#attacks").innerHTML = m.attacks.map(a => `<button class="atk" data-a="${esc(a.id)}">
+      <div class="t">${esc(a.title)}</div>
+      <div class="meta"><span class="chip fc">${esc(a.fc)}</span>${a.mitre !== "-" ? `<span class="chip mitre">${esc(a.mitre)}</span>` : ""}</div>
+      <div class="d">${esc(a.desc)}</div></button>`).join("");
+  document.querySelectorAll(".atk").forEach(b => b.onclick = () => post("attack/" + b.dataset.a));
+  const cl = m.policy.allowed_clients;
+  $("#policy").innerHTML = Object.entries(cl).filter(([ip]) => ip.startsWith("127.")).map(([ip, c]) =>
+    `<div class="client"><span class="ip">${esc(ip)}</span><span>${esc(c.name.replace(/ \(local lab.*?\)/, ""))}</span><span class="mono" style="color:var(--muted)">FC ${esc(c.allowed_fcs.join(","))}</span></div>`).join("")
+    + `<div class="client bad"><span class="ip">127.0.0.66</span><span>Attacker</span><span class="mono" style="color:var(--red)">none</span></div>`;
+}
+
+/* ---------- render ---------- */
+function renderProcs(s){
+  for (const p of ["plc","hmi","ids"]) {
+    const on = s.procs[p], d = $("#d-" + p);
+    d.className = "dot" + (on ? (p === "ids" && !s.ids_ready ? " wait" : " on") : "");
+    const b = document.querySelector(`.tog[data-p=${p}]`); b.textContent = on ? "Stop" : "Start";
+  }
+  $("#ids-sub").textContent = s.procs.ids ? (s.ids_ready ? "sniffing lo" : "starting…") : "lo";
+  const ban = $("#banner");
+  if (!s.sudo_ok) { ban.style.display = "block"; ban.innerHTML = 'The IDS needs root and no sudo password is cached. Quit and start the GUI with <code>bash scripts/gui.sh</code> in a terminal. Pcap replay works without root.'; }
+  else if (s.ids_error) { ban.style.display = "block"; ban.textContent = "IDS: " + s.ids_error; }
+  else if (s.plc_external) { ban.style.display = "block"; ban.innerHTML = 'Another PLC (not started by the GUI) is using port 5020, so Reset will not work. Run <code>pkill -f plc_sim.py</code> and press Start on PLC.'; }
+  else ban.style.display = "none";
+  $("#demo").disabled = s.demo_running || !!s.attack_running;
+  $("#atk-all").disabled = !!s.attack_running;
+  document.querySelectorAll(".atk").forEach(b => { b.disabled = !!s.attack_running; b.classList.toggle("running", s.attack_running === b.dataset.a || s.attack_running === "all"); });
+  $("#replay").disabled = s.replay_running;
+}
+
+function renderTank(t){
+  const st = $("#state");
+  if (!t) { st.className = "state-badge st-OFFLINE"; st.textContent = "OFFLINE"; $("#lvl").innerHTML = "----<small>/ 1200</small>"; return; }
+  st.className = "state-badge st-" + t.state; st.textContent = t.state;
+  $("#lvl").innerHTML = `${t.level}<small>/ 1200</small>`;
+  const y = Y(t.level), over = t.level > 1000;
+  const w = $("#water"); w.setAttribute("y", y); w.setAttribute("height", 290 - y); w.setAttribute("fill", over ? "url(#wgr)" : "url(#wg)");
+  $("#wavetop").setAttribute("y", y - 6);
+  setMarker("#m-sp", Math.min(t.setpoint, 1200)); setMarker("#m-trip", Math.min(t.trip, 1200));
+  $("#m-trip").style.opacity = t.trip > 1200 ? .25 : 1;
+  $("#imp").classList.toggle("spin", t.pump > 0); $("#inflow").setAttribute("opacity", t.pump > 0 ? 1 : 0);
+  $("#outflow").setAttribute("opacity", t.valve > 0 ? .8 : 0);
+  $("#t-pump").textContent = t.pump + "%"; $("#t-valve").textContent = "VALVE " + t.valve + "%";
+  $("#estop").setAttribute("opacity", t.coils[2] ? 1 : .2);
+  const tl = $("#t-lock"); tl.textContent = t.interlock ? "ON" : "OFF"; tl.setAttribute("fill", t.interlock ? "#34e09b" : "#ff3b5c");
+  $("#k-sp").textContent = t.setpoint; $("#k-trip").textContent = t.trip; $("#k-max").textContent = t.max_speed + "%";
+  for (const [a,,w,def] of HR) {
+    const el = $("#hr" + a), v = String(t.hr[a]);
+    if (w === "CRIT") { const hc = $("#hc" + a), c = t.hr[a] !== def ? '<span class="chip tamper">TAMPERED</span>' : chip(w); if (hc.innerHTML !== c) hc.innerHTML = c; el.style.color = t.hr[a] !== def ? "var(--red)" : ""; }
+    if (el.textContent !== v) { el.textContent = v; if (prevHR) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); } }
+  }
+  for (const [a] of COILS) {
+    const el = $("#c" + a), v = t.coils[a] ? "ON" : "OFF";
+    if (el.textContent !== v) { el.textContent = v; el.style.color = t.coils[a] ? (a === 2 ? "var(--red)" : "var(--green)") : "var(--muted)"; if (prevCoils) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); } }
+  }
+  prevHR = t.hr; prevCoils = t.coils;
+}
+
+function renderChart(hist){
+  const c = $("#chart"), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  if (c.width !== W * dpr) { c.width = W * dpr; c.height = H * dpr; }
+  const g = c.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  const py = v => H - 8 - v / 1200 * (H - 16);
+  g.font = "9px monospace"; g.fillStyle = "#4f5d73";
+  g.strokeStyle = "rgba(255,59,92,.6)"; g.setLineDash([3,3]); g.beginPath(); g.moveTo(0, py(1000)); g.lineTo(W, py(1000)); g.stroke(); g.setLineDash([]);
+  g.fillText("1000", 4, py(1000) - 3); g.textAlign = "right"; g.fillText("level · last 2 min", W - 6, 12); g.textAlign = "left";
+  if (hist.length < 2) return;
+  const t1 = hist[hist.length - 1][0], t0 = t1 - 120, px = t => (t - t0) / 120 * W;
+  const grad = g.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, "rgba(56,211,255,.35)"); grad.addColorStop(1, "rgba(56,211,255,0)");
+  g.beginPath(); hist.forEach(([t, v], i) => i ? g.lineTo(px(t), py(v)) : g.moveTo(px(t), py(v)));
+  g.strokeStyle = "#38d3ff"; g.lineWidth = 1.8; g.stroke();
+  g.lineTo(px(t1), H); g.lineTo(px(hist[0][0]), H); g.closePath(); g.fillStyle = grad; g.fill();
+}
+
+function renderStats(){
+  const bySev = {critical:0,high:0,medium:0,low:0}, byRule = {};
+  for (const a of alerts) { bySev[a.severity]++; (byRule[a.rule] ??= {n:0, sev:a.severity}).n++; if (SEVS.indexOf(a.severity) < SEVS.indexOf(byRule[a.rule].sev)) byRule[a.rule].sev = a.severity; }
+  for (const s of SEVS) { const b = $("#s-" + s + " b"); if (b.textContent !== String(bySev[s])) { b.textContent = bySev[s]; const p = b.parentElement; p.classList.remove("bump"); void p.offsetWidth; p.classList.add("bump"); } }
+  $("#tot").textContent = alerts.length + " alerts";
+  const rules = Object.entries(byRule).sort((a, b) => b[1].n - a[1].n), max = rules.length ? rules[0][1].n : 1;
+  $("#rules").innerHTML = rules.length ? rules.map(([r, v]) => `<div class="rule"><span class="nm" title="${esc(r)}">${esc(r)}</span><div class="bar"><i style="width:${v.n / max * 100}%;background:${SEVC[v.sev]}"></i></div><span class="n">${v.n}</span></div>`).join("")
+    : '<div class="empty">No alerts yet. Start the IDS, then launch an attack.</div>';
+}
+
+function renderThreat(){
+  const now = Date.now(), recent = alerts.filter(a => now - a._rx < 20000);
+  const worst = recent.reduce((m, a) => Math.min(m, SEVS.indexOf(a.severity)), 9);
+  const th = $("#threat");
+  if (worst <= 1) { th.className = "threat attack"; $("#threat-t").textContent = "UNDER ATTACK"; }
+  else if (worst <= 3) { th.className = "threat elevated"; $("#threat-t").textContent = "ELEVATED"; }
+  else { th.className = "threat secure"; $("#threat-t").textContent = "SECURE"; }
+}
+
+const visible = a => sevOn.has(a.severity) && (!query || JSON.stringify(a).toLowerCase().includes(query));
+function alertRow(a, isNew){
+  const fc = a.function_code != null ? a.function_code : "–";
+  return `<tr class="a${isNew ? " new" : ""}" data-i="${a.seq}"><td class="tm">${esc((a.timestamp || "").slice(11, 23))}</td>
+    <td><span class="badge ${a.severity}" style="--c:${SEVC[a.severity]}">${a.severity.toUpperCase()}</span></td>
+    <td class="rl">${esc(a.rule)}</td><td class="src">${esc(a.src_ip)}:${esc(a.src_port)}</td><td class="mono">${esc(fc)}</td><td class="dt">${esc(a.detail)}</td></tr>`;
+}
+function renderAlerts(){
+  const rows = alerts.filter(visible).slice(-400).reverse();
+  $("#alerts").innerHTML = rows.map(a => alertRow(a, false) + (openRow === a.seq ? detailRow(a) : "")).join("");
+  $("#no-alerts").style.display = rows.length ? "none" : "block";
+}
+function prependAlerts(newOnes){
+  const rows = newOnes.filter(visible).reverse();
+  if (!rows.length) return;
+  $("#alerts").insertAdjacentHTML("afterbegin", rows.map(a => alertRow(a, true)).join(""));
+  $("#no-alerts").style.display = "none";
+  const tb = $("#alerts"); while (tb.children.length > 450) tb.lastElementChild.remove();
+}
+function detailRow(a){
+  const hex = a.raw_hex || "", by = hex.match(/../g) || [];
+  const fld = (lab, b, col) => b.length ? `<div class="f" style="color:${col};border-color:color-mix(in srgb,${col} 40%,transparent)"><b>${b.join(" ")}</b><span>${lab}</span></div>` : "";
+  const mbap = by.length >= 7 ? fld("TID", by.slice(0,2), "var(--blue)") + fld("PID", by.slice(2,4), a.protocol_id ? "var(--red)" : "var(--blue)") +
+    fld("LEN", by.slice(4,6), "var(--violet)") + fld("UID", by.slice(6,7), "var(--cyan)") + fld("FC", by.slice(7,8), "var(--orange)") + fld("DATA", by.slice(8, 20), "var(--muted)") : "";
+  const kv = [["MITRE ATT&CK ICS", a.mitre_ics], ["Function", a.function_name ? `${a.function_name} (${a.category})` : "–"], ["Client", a.client_name],
+              ["Flow", `${a.src_ip}:${a.src_port} → ${a.dst_ip}:${a.dst_port}`], ["Transaction / unit", a.transaction_id != null ? `${a.transaction_id} / ${a.unit_id}` : "–"], ["Raw", hex || "–"]];
+  return `<tr class="x"><td colspan="6">${mbap ? `<div class="subh" style="margin:0">MBAP header + PDU</div><div class="mbap">${mbap}</div>` : ""}
+    <div class="kv">${kv.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join("")}</div></td></tr>`;
+}
+
+function renderConsole(newLines){
+  const box = $("#console"), stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+  const fmt = l => `<div><span class="tg T-${l.tag}">${l.tag}</span>${/CRITICAL|OVERFLOW|EXCEPTION/.test(l.line) ? `<span class="crit">${esc(l.line)}</span>` : esc(l.line)}</div>`;
+  if (newLines === null) box.innerHTML = consoleLines.filter(l => !conTab || l.tag === conTab).map(fmt).join("");
+  else box.insertAdjacentHTML("beforeend", newLines.filter(l => !conTab || l.tag === conTab).map(fmt).join(""));
+  while (box.children.length > 800) box.firstElementChild.remove();
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+
+function toast(msg, crit){
+  const d = document.createElement("div"); d.className = crit ? "crit" : ""; d.textContent = msg;
+  $("#toast").appendChild(d); setTimeout(() => d.remove(), 4200);
+  while ($("#toast").children.length > 4) $("#toast").firstElementChild.remove();
+}
+
+/* ---------- poll loop ---------- */
+async function tick(){
+  try {
+    const s = await fetch(`/api/state?a=${alerts.length}&c=${consoleSeq}`).then(r => r.json());
+    state = s;
+    if (s.alert_total < alerts.length) { alerts = []; renderAlerts(); renderStats(); }
+    renderProcs(s); renderTank(s.tank); renderChart(s.history);
+    if (s.alerts.length) {
+      const rx = firstLoad ? 0 : Date.now(); s.alerts.forEach(a => a._rx = rx);
+      alerts.push(...s.alerts);
+      prependAlerts(s.alerts); renderStats();
+      const crit = s.alerts.filter(a => a.severity === "critical");
+      if (crit.length && !firstLoad) { const h = $("#hdr"); h.classList.remove("alarm"); void h.offsetWidth; h.classList.add("alarm"); toast(`⚠ ${crit[0].rule}: ${crit[0].detail}`, true); }
+    }
+    renderThreat(); firstLoad = false;
+    if (s.console.length) { consoleLines.push(...s.console); consoleSeq = s.console[s.console.length - 1].seq; if (consoleLines.length > 1500) consoleLines = consoleLines.slice(-1500); renderConsole(s.console); }
+  } catch (e) { $("#state").className = "state-badge st-OFFLINE"; $("#state").textContent = "NO SERVER"; }
+  setTimeout(tick, 700);
+}
+
+/* ---------- wire up ---------- */
+document.querySelectorAll(".tog").forEach(b => b.onclick = () => post((b.textContent === "Stop" ? "stop/" : "start/") + b.dataset.p).then(r => { if (!r.ok) toast("Could not start " + b.dataset.p.toUpperCase() + " (see banner)"); }));
+$("#demo").onclick = () => { post("demo"); toast("Full demo: PLC → IDS → HMI → 14 attacks"); };
+$("#atk-all").onclick = () => post("attack/all");
+$("#stop-atk").onclick = () => post("stop/attack");
+$("#reset").onclick = () => { post("reset"); toast("PLC restarted with safe defaults"); };
+$("#clear").onclick = () => post("clear");
+$("#replay").onclick = () => post("replay", {path: $("#pcap").value}).then(r => toast(r.ok ? "Replaying capture through the IDS engine…" : "pcap not found"));
+$("#sp").oninput = e => $("#sp-v").textContent = e.target.value;
+$("#w-hmi").onclick = () => post("write", {reg:1, value:+$("#sp").value, as:"hmi"});
+$("#w-atk").onclick = () => post("write", {reg:1, value:+$("#sp").value, as:"attacker"});
+$("#ins-12").onclick = () => post("write", {reg:12, value:0, as:"hmi"});
+$("#ins-5").onclick = () => post("write", {reg:5, value:1, as:"hmi"});
+document.querySelectorAll(".fchip").forEach(b => b.onclick = () => { b.classList.toggle("on"); sevOn[b.classList.contains("on") ? "add" : "delete"](b.dataset.s); renderAlerts(); });
+$("#q").oninput = e => { query = e.target.value.toLowerCase(); renderAlerts(); };
+$("#alerts").onclick = e => { const tr = e.target.closest("tr.a"); if (!tr) return; const i = +tr.dataset.i; openRow = openRow === i ? null : i; renderAlerts(); };
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => { document.querySelectorAll(".tab").forEach(x => x.classList.remove("on")); b.classList.add("on"); conTab = b.dataset.t; renderConsole(null); });
+setInterval(() => $("#clock").textContent = new Date().toLocaleTimeString([], {hour12:false}), 1000);
+
+buildTables(); buildTicks(); loadMeta().then(tick);
+</script>
+</body>
+</html>
