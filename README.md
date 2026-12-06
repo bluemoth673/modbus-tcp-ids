@@ -1,32 +1,43 @@
-# Project 6: Modbus/TCP Unauthorized Function Code Detection
+# Project 6: Modbus/TCP Unauthorized Function Code Detection + AI Response
 
-A software-only ICS lab built with Python 3, Scapy and OpenPLC. It has four parts:
+A software-only ICS security lab built with Python 3, Scapy and OpenPLC.
+It goes beyond passive detection: an **inline gateway blocks prohibited
+Modbus writes before they reach the PLC**, and a **local AI agent
+(Ollama / qwen2.5:3b) automatically decides how to respond**.
 
 | Part | File | Role |
 |---|---|---|
-| PLC | OpenPLC v3 in Docker running `openplc/tank.st`, **or** `src/plc_sim.py` | water-tank controller on TCP/502 |
-| HMI | `src/hmi_client.py` | legitimate operator station: polls with **FC03**, writes the setpoint with **FC06** |
-| Attacker | `src/attacker.py` | 13 attack scenarios (FC05/06/15/16 writes, FC08, FC43, FC17, FC90 UMAS, OpenPLC debug FC65, malformed MBAP, flood, overflow) |
-| IDS | `src/modbus_ids.py` | Scapy sniffer: parses the MBAP header and applies an FC allow-list, a source-IP policy, register protection and flood detection, then logs JSON alerts |
+| PLC | OpenPLC v3 in Docker (`openplc/tank.st`) **or** `src/plc_sim.py` | water-tank controller on TCP/502 |
+| HMI | `src/hmi_client.py` | legitimate operator: polls with **FC03**, adjusts setpoint with **FC06** |
+| Attacker | `src/attacker.py` | 14 attack scenarios (FC05/06/15/16, FC08 DoS, FC43, FC17, FC90 UMAS, OpenPLC debug, malformed MBAP, flood, overflow) |
+| IDS | `src/modbus_ids.py` | Scapy sniffer — passive detection, 10 rules, JSON alert log |
+| **Gateway** | `src/gateway.py` | **Inline enforcement proxy** — blocks prohibited writes before they reach the PLC, logs `blocked_events.jsonl` |
+| **AI Agent** | `src/agent.py` | **Watches blocked events, calls Ollama (qwen2.5:3b)** to decide: monitor / escalate / suspend writes for N minutes |
 
-**Quick start:** `bash scripts/gui.sh` opens a web control room at http://127.0.0.1:8050 (live tank, attack buttons, alert stream). Step-by-step run and test instructions are in [RUN.md](RUN.md). The full project explanation is in [EXP.md](EXP.md).
-
-![Web control room during the tank-overflow attack](docs/gui.png)
-
-Everything was tested end to end against the **real OpenPLC runtime** and against the simulator.
+Everything was tested end to end against the **real OpenPLC runtime** and the Python simulator.
 
 ```
               172.28.0.0/24  (docker bridge "br-modbus")
-  +-----------+        +-------------------+        +-------------+
-  | HMI .20   |--FC03->|  PLC .10 :502     |<-FC16--| Attacker .66|
-  | FC03/FC06 |<-------|  OpenPLC/plc_sim  |        | raw sockets |
-  +-----------+        +-------------------+        +-------------+
-          \___________________ | ____________________/
-                               | (every frame crosses the bridge)
-                     +---------------------+
-                     | IDS (host network)  |--> logs/alerts.jsonl
-                     | Scapy on br-modbus  |--> console (colour)
-                     +---------------------+
+  +-----------+     +---------------------+     +-------------------+     +-------------+
+  | HMI .20   |---->| Gateway :5021       |---->|  PLC .10 :502     |<----| Attacker .66|
+  | FC03/FC06 |<----| blocks bad writes   |<----|  OpenPLC/plc_sim  |     | raw sockets |
+  +-----------+     | logs blocked events |     +-------------------+     +-------------+
+                    +---------------------+
+                             |
+                    blocked_events.jsonl
+                             |
+                    +---------------------+       +--------------------+
+                    | AI Agent (agent.py) |<----->| Ollama qwen2.5:3b  |
+                    | monitor/escalate/   |       | (local, no cloud)  |
+                    | suspend writes      |       +--------------------+
+                    +---------------------+
+                             |
+                    suspensions.json  (gateway enforces immediately)
+                             |
+                    +---------------------+
+                    | IDS (host network)  |--> logs/alerts.jsonl
+                    | Scapy sniffer       |--> console (colour)
+                    +---------------------+
 ```
 
 ## Register map (the "contract" shared by every component)
@@ -105,25 +116,95 @@ docker compose run --rm attacker
 docker compose --profile sim down
 ```
 
-## 4. Option C: no Docker at all (4 terminals, everything on loopback)
+## 4. Option C: no Docker at all (local loopback demo)
 
-Linux routes all of `127.0.0.0/8` to `lo`, so each role can bind its own source IP and the source-IP policy still works. Port 5020 is used because ports below 1024 need root.
+Linux routes all of `127.0.0.0/8` to `lo`, so each role can bind its own source IP
+and the source-IP policy still works.
 
+**One-shot demo (recommended):**
 ```bash
-# T1 - PLC
-source .venv/bin/activate && python3 src/plc_sim.py --host 127.0.0.1 --port 5020
-# T2 - IDS (root needed to sniff)
-sudo .venv/bin/python src/modbus_ids.py -i lo --port 5020
-# T3 - HMI (whitelisted source 127.0.0.20)
-source .venv/bin/activate && python3 src/hmi_client.py --port 5020 --src 127.0.0.20
-# T4 - attacker (unknown source 127.0.0.66)
-source .venv/bin/activate && python3 src/attacker.py --port 5020 --src 127.0.0.66 all
+bash scripts/demo_local.sh
 ```
-Or run everything in one shot: `./scripts/demo_local.sh`
+This starts all 6 components automatically: PLC → Gateway → IDS → Agent → HMI → Attacker.
+The script auto-detects Ollama and uses it if available, or falls back to rule-based decisions.
+
+**Manual (6 terminals):**
+```bash
+# T1 - PLC simulator
+source .venv/bin/activate && python3 src/plc_sim.py --host 127.0.0.1 --port 5020
+
+# T2 - Gateway (clients connect here, NOT directly to PLC)
+source .venv/bin/activate && python3 src/gateway.py --listen 5021 --plc-host 127.0.0.1 --plc-port 5020
+
+# T3 - IDS (sniffs port 5021 — the gateway-facing side)
+sudo .venv/bin/python src/modbus_ids.py -i lo --port 5021
+
+# T4 - AI Agent (watches blocked events, calls Ollama)
+source .venv/bin/activate && python3 src/agent.py          # live Ollama
+# source .venv/bin/activate && python3 src/agent.py --mock  # no Ollama needed
+
+# T5 - HMI (through the gateway)
+source .venv/bin/activate && python3 src/hmi_client.py --port 5021 --src 127.0.0.20
+
+# T6 - Attacker (through the gateway — writes will be blocked)
+source .venv/bin/activate && python3 src/attacker.py --port 5021 --src 127.0.0.66 all
+```
+
+**Without Ollama** (rule-based agent, still enforces gateway suspensions):
+```bash
+MOCK=1 bash scripts/demo_local.sh
+```
 
 ---
 
-## 5. The four course steps, mapped to commands
+## 5. Gateway — inline enforcement
+
+`src/gateway.py` is a transparent TCP proxy that evaluates every Modbus **write** request
+against the policy before forwarding it. Reads always pass through (non-destructive).
+
+| Rule enforced | Gateway action |
+|---|---|
+| `SUSPENDED` | client is currently suspended by the AI agent |
+| `UNAUTHORIZED_SOURCE` | IP not in `allowed_clients` and trying to write |
+| `UNAUTHORIZED_FC` | write FC not on this client's whitelist |
+| `PROTECTED_WRITE` | write to `critical_registers` (HR10–19) or `critical_coils` (C2) |
+| `WRITE_OUTSIDE_ALLOWED` | write outside the client's allowed address range |
+
+Blocked requests get a **Modbus exception 0x01 (ILLEGAL FUNCTION)** response so the
+attacker sees an immediate rejection. The event is written to `logs/blocked_events.jsonl`
+for the agent to read.
+
+The IDS still runs alongside the gateway and alerts on everything it sees (including reads
+and malformed frames the gateway passes through). They complement each other.
+
+## 6. AI Agent — automated response
+
+`src/agent.py` watches `logs/blocked_events.jsonl` and triages each new event using
+a local Ollama model (`qwen2.5:3b`). The model has three tools:
+
+| Tool | What it does |
+|---|---|
+| `get_client_history(src_ip)` | Reads recent IDS alerts for this IP from `alerts.jsonl` |
+| `check_policy(src_ip)` | Looks up the IP in `ids_policy.json` |
+| `suspend_writes(src_ip, minutes, reason)` | Writes `suspensions.json`; gateway enforces immediately |
+
+**Decisions the model can make:**
+- `monitor` — low risk, keep watching
+- `escalate` — flag for human review (logged)
+- `suspend_writes` — high confidence attack; gateway blocks all writes from this IP for N minutes (max 60)
+
+**Agent flags:**
+
+| Flag | Effect |
+|---|---|
+| _(none)_ | Live Ollama mode — uses `qwen2.5:3b` |
+| `--mock` | Rule-based fallback, no Ollama needed (for testing) |
+| `--dry-run` | Ollama runs and decides but `suspensions.json` is never written |
+
+The agent keeps running even if Ollama is unreachable — it logs a warning and the
+gateway still blocks requests independently.
+
+## 8. The four course steps, mapped to commands
 
 | Course step | What to run |
 |---|---|
@@ -137,7 +218,7 @@ Offline analysis of a saved capture:
 python3 src/modbus_ids.py --pcap logs/demo.pcap --port 5020   # --port only for loopback-lab captures
 ```
 
-## 6. Detection rules
+## 9. Detection rules
 
 | Rule | Fires when | Severity |
 |---|---|---|
@@ -154,7 +235,7 @@ python3 src/modbus_ids.py --pcap logs/demo.pcap --port 5020   # --port only for 
 
 The policy lives in `config/ids_policy.json`. Identical alerts within `alert_dedup_seconds` are counted rather than printed. Without that, a 300-packet flood would print 600 identical lines (alert fatigue).
 
-## 7. Alert format (one JSON object per line)
+## 10. Alert format (one JSON object per line)
 
 This is a real line from the OpenPLC run, ready to ship to Wazuh or ELK:
 ```json
@@ -167,7 +248,7 @@ This is a real line from the OpenPLC run, ready to ship to Wazuh or ELK:
 ```
 Wazuh tip: add `<localfile><log_format>json</log_format><location>/path/to/logs/alerts.jsonl</location></localfile>` to the agent's `ossec.conf`.
 
-## 8. Troubleshooting
+## 11. Troubleshooting
 
 | Problem | Fix |
 |---|---|
@@ -178,6 +259,9 @@ Wazuh tip: add `<localfile><log_format>json</log_format><location>/path/to/logs/
 | `openplc-init` keeps restarting | OpenPLC is still booting. It retries automatically; check with `docker compose logs openplc` |
 | Port 5020 / 8080 already in use | change the left side of `ports:` in `docker-compose.yml` |
 | `pymodbus` TypeError about `slave`/`device_id` | already handled. Any pymodbus 3.6 or later works |
+| Agent prints "Ollama unavailable" | run `ollama serve` in a separate terminal |
+| Agent falls back to mock mode | run `ollama pull qwen2.5:3b` then restart |
+| Gateway blocks reads too | it shouldn't — only write FCs (05, 06, 0F, 10, 16, 17) are enforced |
 
 ## Contributors
 
