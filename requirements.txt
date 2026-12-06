@@ -1,3 +1,4 @@
 scapy>=2.5
-pymodbus>=3.6      # only the HMI client uses it (hmi_client.py handles the slave=/device_id= rename)
-requests>=2.28     # only openplc/deploy_program.py uses it
+pymodbus>=3.6      # hmi_client.py
+requests>=2.28     # openplc/deploy_program.py
+ollama>=0.3        # agent.py — pip install ollama (needs Ollama running: https://ollama.com)
