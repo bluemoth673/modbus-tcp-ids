@@ -16,6 +16,8 @@ Modbus writes before they reach the PLC**, and a **local AI agent
 
 Everything was tested end to end against the **real OpenPLC runtime** and the Python simulator.
 
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/bluemoth673/modbus-tcp-ids?utm_source=readme&utm_medium=badge)
+
 ```
               172.28.0.0/24  (docker bridge "br-modbus")
   +-----------+     +---------------------+     +-------------------+     +-------------+
